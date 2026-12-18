@@ -32,7 +32,6 @@ public:
             lock(crtLevel()),
             lock(toggle(QStringLiteral("FLASH GUARD"), gSettings.videoFlashGuard,
                         [this] { applyFlash(); })),
-            lock(flashLevel()),
             toggle(QStringLiteral("BEZEL"), gSettings.bezelEnabled,
                    [this] { if (m_h.applyBezel) m_h.applyBezel(); }),
             lock(toggle(QStringLiteral("VSYNC"), gSettings.videoVsync,
@@ -74,11 +73,10 @@ private:
         if (m_h.canvas)
             m_h.canvas->setCrtMode(gSettings.videoCrtMode, gSettings.videoCrtIntensity);
     }
-    // 플래시 감소(눈 보호): 화면이 갑자기 밝아지는 순간을 억제한다
+    // 플래시 감소(눈 보호): 화면 전체가 아주 짧게 번쩍이는 프레임만 어둡게 한다
     void applyFlash() {
         if (m_h.canvas)
-            m_h.canvas->setFlashGuard(gSettings.videoFlashGuard,
-                                      gSettings.videoFlashStrength / 100.0f);
+            m_h.canvas->setFlashGuard(gSettings.videoFlashGuard);
     }
     static QString onOff(bool b) { return b ? QStringLiteral("ON") : QStringLiteral("OFF"); }
 
@@ -118,17 +116,6 @@ private:
             const int v = clampStep(qRound(gSettings.videoCrtIntensity * 100), d, 5, 0, 100);
             gSettings.videoCrtIntensity = v / 100.0;
             applyCrt();
-            commit();
-        });
-    }
-
-    Row flashLevel() {
-        return Row::value_(QStringLiteral("FLASH LEVEL"),
-                           QString::number(gSettings.videoFlashStrength) + QStringLiteral("%"),
-                           [this](int d) {
-            gSettings.videoFlashStrength =
-                clampStep(gSettings.videoFlashStrength, d, 5, 0, 100);
-            applyFlash();
             commit();
         });
     }

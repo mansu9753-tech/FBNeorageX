@@ -90,6 +90,10 @@ private:
     retro_set_input_poll_t      m_retro_set_input_poll      = nullptr;
     retro_set_input_state_t     m_retro_set_input_state     = nullptr;
 
+    using retro_set_controller_port_device_t = void (*)(unsigned, unsigned);
+    retro_set_controller_port_device_t m_retro_set_cpd = nullptr;   // 선택적
+    bool m_gunPending = false;   // 건 게임: 다음 run() 전에 라이트건 장치로 전환
+
     // 메모리 접근 (선택적)
     using retro_get_memory_data_t = void* (*)(unsigned);
     using retro_get_memory_size_t = size_t (*)(unsigned);

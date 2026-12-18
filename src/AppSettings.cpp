@@ -11,6 +11,7 @@
 #include <QJsonValue>
 #include <QJsonArray>
 #include <QStandardPaths>
+#include <QRegularExpression>
 #include <QDebug>
 #include <QTextStream>
 
@@ -26,6 +27,17 @@ AppSettings& AppSettings::instance() {
 QString AppSettings::baseDir() {
     const QString appDir = QCoreApplication::applicationDirPath();
 #ifndef _WIN32
+    // Flatpak: 설치 위치(/app)는 읽기 전용이다. 사용자 데이터(ROM·코어·세이브 등)는
+    // 홈의 FBNeoRageX 폴더에 둔다 — tar.gz 판과 같은 위치/구조라 안내가 같다.
+    if (QFile::exists(QStringLiteral("/.flatpak-info"))) {
+        const QString d = QDir::homePath() + QStringLiteral("/FBNeoRageX");
+        QDir().mkpath(d);
+        // 첫 실행: 게임 이름 파일을 사용자가 편집할 수 있게 복사 (이미 있으면 유지)
+        const QString names = d + QStringLiteral("/names.txt");
+        if (!QFile::exists(names))
+            QFile::copy(QStringLiteral("/app/share/fbneorage/names.txt"), names);
+        return d;
+    }
     // 스팀덱 번들 구조 대응: .../FBNeoRageX/bin/FBNeoRageX → .../FBNeoRageX
     if (QFileInfo(appDir).fileName() == QLatin1String("bin"))
         return QDir(appDir + "/..").absolutePath();
@@ -124,7 +136,7 @@ void AppSettings::ensureDataDirs() const {
 #ifdef _WIN32
                << "  fbneo_libretro.dll" << Qt::endl
 #else
-               << "  bin/fbneo_libretro.so" << Qt::endl
+               << "  fbneo_libretro.so  (next to FBNeoRageX.sh / FBNeoRageX.sh 옆)" << Qt::endl
 #endif
                << Qt::endl
                << "Preview files are matched by ROM name." << Qt::endl
@@ -249,8 +261,8 @@ void AppSettings::load(const QString& path) {
     videoCrtMode    = jval(o, "video_crt_mode",      videoCrtMode);
     videoCrtIntensity = jval(o, "video_crt_intensity", videoCrtIntensity);
     videoFrameskip  = jval(o, "video_frameskip",    videoFrameskip);
+    lightgunEnabled    = jval(o, "lightgun_enabled",     lightgunEnabled);
     videoFlashGuard    = jval(o, "video_flash_guard",    videoFlashGuard);
-    videoFlashStrength = jval(o, "video_flash_strength", videoFlashStrength);
     videoVsync      = jval(o, "video_vsync",         videoVsync);
     videoShaderPath = jval(o, "video_shader_path",  videoShaderPath);
 
@@ -315,11 +327,19 @@ void AppSettings::load(const QString& path) {
     // ── 게임별/기종별 패드 매핑 정리 ──────────────────────────
     //   저장 범위를 "장치별" 하나로 단순화했다. 예전 game:/plat: 항목이 남아
     //   있으면 특정 게임에서만 다른 매핑이 튀어나와 꼬인다.
+    //   ★ 예전 형식(기기·배치 접미사가 없는 키)만 지운다. 지금 형식은 그대로 둔다:
+    //        game:<롬>|<장치>#std|#6btn      plat:<기종>#std|#6btn|<장치>
+    //     (예전에는 game:/plat: 로 시작하면 전부 지워서, 게임별·기종별 패드 매핑이
+    //      프로그램을 껐다 켜면 사라지고 터보만 남았다)
     {
+        static const QRegularExpression gameNew(QStringLiteral("^game:.+\\|.+#(std|6btn)$"));
+        static const QRegularExpression platNew(QStringLiteral("^plat:[a-z]+#(std|6btn)\\|.+$"));
         QStringList drop;
-        for (auto it = padMaps.constBegin(); it != padMaps.constEnd(); ++it)
-            if (it.key().startsWith("game:") || it.key().startsWith("plat:"))
-                drop << it.key();
+        for (auto it = padMaps.constBegin(); it != padMaps.constEnd(); ++it) {
+            const QString& k = it.key();
+            if (k.startsWith("game:") && !gameNew.match(k).hasMatch()) drop << k;
+            if (k.startsWith("plat:") && !platNew.match(k).hasMatch()) drop << k;
+        }
         for (const QString& k : drop) padMaps.remove(k);
         if (!drop.isEmpty()) padMapsMigrated = true;
     }
@@ -440,8 +460,8 @@ void AppSettings::save(const QString& path) const {
     o["video_crt_mode"]     = videoCrtMode;
     o["video_crt_intensity"]= videoCrtIntensity;
     o["video_frameskip"]    = videoFrameskip;
+    o["lightgun_enabled"]     = lightgunEnabled;
     o["video_flash_guard"]    = videoFlashGuard;
-    o["video_flash_strength"] = videoFlashStrength;
     o["video_vsync"]        = videoVsync;
     o["video_shader_path"]  = videoShaderPath;
 

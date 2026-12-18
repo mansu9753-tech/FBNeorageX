@@ -1,0 +1,129 @@
+app-id: app.fbneoragex.FBNeoRageX
+runtime: org.kde.Platform
+runtime-version: '6.10'
+sdk: org.kde.Sdk
+command: FBNeoRageX
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all                 # 게임패드(/dev/input) + GPU
+  - --filesystem=home            # ROM·코어를 ~/FBNeoRageX 에 두는 방식 (tar.gz 판과 동일)
+  - --filesystem=/run/media      # SD 카드의 ROM 폴더
+  - --talk-name=org.freedesktop.ScreenSaver
+
+# 빌드 때만 필요한 것(정적 라이브러리·헤더·CMake 파일)은 패키지에서 뺀다 — 625MB 절약
+cleanup:
+  - /include
+  - /lib/*.a
+  - /lib64/*.a
+  - /lib/cmake
+  - /lib64/cmake
+  - /lib/pkgconfig
+  - /lib64/pkgconfig
+  - /lib64/libSPIRV-Tools-shared.so
+  - /share/man
+  - /share/doc
+  - '*.la'
+
+build-options:
+  env:
+    LIBRARY_PATH: /app/lib
+    CPATH: /app/include
+    PKG_CONFIG_PATH: /app/lib/pkgconfig
+
+modules:
+  # ── 셰이더 변환 스택 (슬랭 → SPIR-V → GLSL). SDK 에 없어서 직접 빌드 ──
+  - name: spirv-headers
+    buildsystem: cmake-ninja
+    sources:
+      - type: git
+        url: https://github.com/KhronosGroup/SPIRV-Headers.git
+        tag: vulkan-sdk-1.4.309.0
+
+  - name: spirv-tools
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSPIRV_SKIP_TESTS=ON
+      - -DSPIRV_SKIP_EXECUTABLES=ON
+      - -DSPIRV_WERROR=OFF
+    sources:
+      - type: git
+        url: https://github.com/KhronosGroup/SPIRV-Tools.git
+        tag: vulkan-sdk-1.4.309.0
+        dest: .
+      - type: git
+        url: https://github.com/KhronosGroup/SPIRV-Headers.git
+        tag: vulkan-sdk-1.4.309.0
+        dest: external/spirv-headers
+
+  - name: glslang
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DENABLE_OPT=ON
+      - -DALLOW_EXTERNAL_SPIRV_TOOLS=ON
+      - -DENABLE_GLSLANG_BINARIES=OFF
+      - -DBUILD_EXTERNAL=OFF
+      - -DBUILD_TESTING=OFF
+      - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+    sources:
+      - type: git
+        url: https://github.com/KhronosGroup/glslang.git
+        tag: 15.1.0
+
+  - name: spirv-cross
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+      - -DSPIRV_CROSS_SHARED=OFF
+      - -DSPIRV_CROSS_STATIC=ON
+      - -DSPIRV_CROSS_CLI=OFF
+      - -DSPIRV_CROSS_ENABLE_TESTS=OFF
+      - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
+    sources:
+      - type: git
+        url: https://github.com/KhronosGroup/SPIRV-Cross.git
+        tag: sdk-1.3.239.0
+
+  # ── 녹화(H.264/AAC)와 프리뷰 영상 재생용 FFmpeg ──
+  - name: x264
+    config-opts: [--enable-shared, --disable-cli]
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/x264.git
+        branch: stable
+
+  - name: ffmpeg
+    config-opts:
+      - --enable-shared
+      - --disable-static
+      - --disable-doc
+      - --disable-programs
+      - --enable-gpl
+      - --enable-libx264
+    sources:
+      - type: git
+        url: https://git.ffmpeg.org/ffmpeg.git
+        tag: n6.1.2
+
+  # ── 본체 ──
+  - name: fbneorage
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/app/bin   # install(... DESTINATION .) → /app/bin/FBNeoRageX, /app/bin/assets
+    sources:
+      - type: dir
+        path: stage
+    post-install:
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/names.txt /app/share/fbneorage/names.txt
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/steamdeck_input_guide.txt /app/share/fbneorage/steamdeck_input_guide.txt
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/app.fbneoragex.FBNeoRageX.desktop /app/share/applications/app.fbneoragex.FBNeoRageX.desktop
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/assets/icon.png /app/share/icons/hicolor/256x256/apps/app.fbneoragex.FBNeoRageX.png
+      - install -Dm644 ${FLATPAK_BUILDER_BUILDDIR}/app.fbneoragex.FBNeoRageX.metainfo.xml /app/share/metainfo/app.fbneoragex.FBNeoRageX.metainfo.xml

@@ -10,6 +10,7 @@
 #include <array>
 
 #include "libretro.h"
+#include "FlashGuard.h"
 
 // ── 에뮬레이터 전역 상태 ──────────────────────────────────
 struct EmulatorState {
@@ -64,6 +65,20 @@ struct EmulatorState {
     size_t              videoPitch  = 0;
     retro_pixel_format  pixelFormat = RETRO_PIXEL_FORMAT_RGB565;
     std::atomic<bool>   frameReady  = false;
+
+    // ── 라이트건 (건 슈팅 게임: 마우스/터치 = 조준 위치, 클릭 = 방아쇠) ──
+    bool  gunGame    = false;   // 코어가 이 게임을 건 게임으로 알렸다 (입력 설명에 "Gun X")
+    bool  gunMode    = false;   // 1P 포트를 라이트건 장치로 쓰는 중
+    int   gunX       = 0;       // 게임 화면 기준 -32767 ~ 32767
+    int   gunY       = 0;
+    bool  gunOff     = false;   // 화면 밖을 조준 중 (재장전 동작)
+    bool  gunTrig    = false;   // 방아쇠를 누르고 있다
+    int   gunTrigHold = 0;      // 짧은 탭도 코어가 놓치지 않게 몇 프레임 유지
+    bool  gunAux     = false;   // 보조(재장전) 버튼
+    int   gunAuxHold = 0;
+    // 플래시 감소: 코어가 프레임을 낼 때마다 검사하고, 화면에 올릴 때 이 배율만큼 어둡게 한다 (1=그대로)
+    FlashGuard          flashGuard;
+    float               flashGain   = 1.0f;
     // 코어가 보고한 회전값 (RETRO_ENVIRONMENT_SET_ROTATION)
     // 0=0°, 1=90°CCW, 2=180°, 3=270°CCW(=90°CW)
     int                 videoRotation = 0;

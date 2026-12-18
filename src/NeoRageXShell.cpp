@@ -766,7 +766,23 @@ void NeoRageXShell::dragScrollbar(const QPoint& lp) {
     update();
 }
 
-void NeoRageXShell::mouseReleaseEvent(QMouseEvent*) {
+void NeoRageXShell::mouseReleaseEvent(QMouseEvent* e) {
+    if (m_pressBtn >= 0) {
+        const int pressed = m_pressBtn;
+        m_pressBtn = -1;
+        update();
+        if (e->button() == Qt::LeftButton && isIdle() && hitButton(toLogical(e->pos())) == pressed) {
+            const QString id = m_L.buttons[pressed].id;
+            if (id == QLatin1String("launch")) {
+                if (m_sel >= 0) emit launchRequested(selectedGame());
+            } else if (id == QLatin1String("import")) {
+                emit importRequested();
+            } else {
+                emit exitRequested();
+            }
+        }
+        return;
+    }
     m_dragBar = -1;
     m_repBar = -1;
     if (m_repTimer) m_repTimer->stop();
@@ -802,13 +818,15 @@ void NeoRageXShell::drawButtons(QPainter& p) {
     if (!seen(contentFrame(), TIMING.btnLead)) return;
     for (int i = 0; i < L.buttons.size(); ++i) {
         const QRect& r = L.buttons[i].rect;
-        p.fillRect(r, COLOR.btnFill);
-        p.fillRect(QRect(r.x(), r.y(), r.width(), L.s), COLOR.btnTop);
-        p.fillRect(QRect(r.x(), r.y() + r.height() - L.s, r.width(), L.s), COLOR.btnBot);
+        const bool down = (i == m_pressBtn && r.contains(toLogical(mapFromGlobal(QCursor::pos()))));   // 누른 채 단추 위에 있을 때만 눌린 모양
+        p.fillRect(r, down ? COLOR.btnBot : COLOR.btnFill);
+        p.fillRect(QRect(r.x(), r.y(), r.width(), L.s), down ? COLOR.btnBot : COLOR.btnTop);
+        p.fillRect(QRect(r.x(), r.y() + r.height() - L.s, r.width(), L.s), down ? COLOR.btnTop : COLOR.btnBot);
         QString lb = (i < m_btnLabels.size()) ? m_btnLabels[i] : L.buttons[i].label;
         if (i == 0 && m_pickMode && !m_pickLabel.isEmpty()) lb = m_pickLabel;
-        text(p, lb, r.x() + (r.width() - textW(lb, bodyScale())) / 2,
-             r.y() + (r.height() - bodyCellH()) / 2,
+        const int nudge = down ? L.s : 0;
+        text(p, lb, r.x() + (r.width() - textW(lb, bodyScale())) / 2 + nudge,
+             r.y() + (r.height() - bodyCellH()) / 2 + nudge,
              i == m_hoverBtn ? COLOR.pure : COLOR.text, bodyScale());
     }
 }
@@ -1202,6 +1220,18 @@ void NeoRageXShell::mousePressEvent(QMouseEvent* e) {
         return;
     }
 
+    // 하단 단추(실행/갱신/종료)는 커서가 옵션·목록·열린 메뉴 어디에 있어도 눌린다.
+    //   누르는 동안 눌린 모양을 보이고, 단추 위에서 뗄 때 동작한다.
+    if (!lobbyVisible()) {
+        const int bi = hitButton(lp);
+        if (bi >= 0) {
+            if (m_searchFocus) setSearchFocus(false);
+            m_pressBtn = bi;
+            update();
+            return;
+        }
+    }
+
     // 멀티플레이 로비가 열려 있으면 로비의 단추·줄이 먼저 받는다. 게임 목록을 누르면 게임만 고른다
     //   (방장이 방을 연 채로 게임을 고를 수 있어야 한다).
     if (lobbyVisible()) {
@@ -1254,19 +1284,6 @@ void NeoRageXShell::mousePressEvent(QMouseEvent* e) {
 
     const int fi = hitFilter(lp);
     if (fi >= 0) { m_zone = Zone::Filter; emit filterChosen(m_filters[fi].id); return; }
-
-    const int bi = hitButton(lp);
-    if (bi >= 0) {
-        const QString id = m_L.buttons[bi].id;
-        if (id == QLatin1String("launch")) {
-            if (m_sel >= 0) emit launchRequested(selectedGame());
-        } else if (id == QLatin1String("import")) {
-            emit importRequested();
-        } else {
-            emit exitRequested();
-        }
-        return;
-    }
 
     const int oi = hitOption(lp);
     if (oi >= 0 && m_options[oi].enabled) { openMenu(oi); return; }

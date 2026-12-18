@@ -139,14 +139,16 @@ QString tierName(int tier, bool en) {
 
 // ── 부품 목록 ────────────────────────────────────────────────
 const QStringList& slotNames() {
-    static const QStringList s = { "body", "face", "top", "hat" };
+    static const QStringList s = { "body", "bottom", "top", "face", "hair", "hat" };
     return s;
 }
 
 QString slotLabel(const QString& slot, bool en) {
     if (slot == QLatin1String("body")) return en ? "BODY" : QString::fromUtf8("캐릭터");
     if (slot == QLatin1String("face")) return en ? "FACE" : QString::fromUtf8("얼굴");
+    if (slot == QLatin1String("hair")) return en ? "HAIR" : QString::fromUtf8("헤어");
     if (slot == QLatin1String("top"))  return en ? "TOP"  : QString::fromUtf8("상의");
+    if (slot == QLatin1String("bottom")) return en ? "BOTTOM" : QString::fromUtf8("하의");
     if (slot == QLatin1String("hat"))  return en ? "HAT"  : QString::fromUtf8("모자");
     return slot;
 }
@@ -252,7 +254,7 @@ QImage compose(const Parts& p) {
     QImage out(kImgW, kImgH, QImage::Format_ARGB32_Premultiplied);
     out.fill(Qt::transparent);
     QPainter pa(&out);
-    for (const QString& s : slotNames()) {               // body → top → hat
+    for (const QString& s : slotNames()) {               // body → bottom → top → face → hair → hat
         const QString id = p.value(s);
         if (id.isEmpty()) continue;
         const QImage img = loadPart(s, id);

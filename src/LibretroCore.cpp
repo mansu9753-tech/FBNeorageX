@@ -2,9 +2,11 @@
 
 #include "LibretroCore.h"
 #include "EmulatorState.h"
+#include "AppSettings.h"
 
 #include <QDebug>
 #include <QFile>
+#include <QSet>
 #include <QCoreApplication>
 #include <QStringList>
 #include <cstdarg>
@@ -73,6 +75,8 @@ bool LibretroCore::loadAllProcs() {
         getProcAddress("retro_get_memory_data"));
     m_retro_get_memory_size = reinterpret_cast<retro_get_memory_size_t>(
         getProcAddress("retro_get_memory_size"));
+    m_retro_set_cpd = reinterpret_cast<retro_set_controller_port_device_t>(
+        getProcAddress("retro_set_controller_port_device"));
 
     return true;
 }
@@ -194,6 +198,11 @@ bool LibretroCore::loadGame(const QString& romPath) {
     gState.coreSampleRate = m_avInfo.timing.sample_rate > 0
                             ? m_avInfo.timing.sample_rate : 44100.0;
 
+    // (건 게임 판별과 장치 전환은 코어가 입력 설명을 보내는 첫 프레임에 한다 — run() 참고)
+    gState.gunMode = false;
+    gState.gunX = gState.gunY = 0;
+    gState.gunOff = gState.gunTrig = gState.gunAux = false;
+    gState.gunTrigHold = gState.gunAuxHold = 0;
     m_gameLoaded = true;
     m_hadGame = true;
     gState.gameLoaded = true;
@@ -207,10 +216,19 @@ void LibretroCore::unloadGame() {
     m_retro_unload_game();
     m_gameLoaded = false;
     gState.gameLoaded = false;
+    // 다음 게임이 건 게임이 아닐 수 있으니 1P 포트를 일반 패드로 되돌린다
+    if (gState.gunMode && m_retro_set_cpd) m_retro_set_cpd(0, RETRO_DEVICE_JOYPAD);
+    gState.gunMode = gState.gunGame = false;
+    m_gunPending = false;
 }
 
 // ── 에뮬레이션 ────────────────────────────────────────────
 void LibretroCore::run() {
+    if (m_gunPending && m_retro_set_cpd) {
+        m_gunPending = false;
+        m_retro_set_cpd(0, RETRO_DEVICE_LIGHTGUN);
+        gState.gunMode = true;
+    }
     if (m_retro_run) m_retro_run();
 }
 
@@ -276,13 +294,21 @@ bool LibretroCore::environmentCb(unsigned cmd, void* data) {
         //   예) NeoGeo → id 1 = "Button A", id 0 = "Button B" ...
         //   이 정보가 있어야 "네오지오 A=약손" 같은 배치를 추측 없이 맞출 수 있다.
         gState.inputDesc.clear();
+        gState.gunGame = false;
         auto d = static_cast<const retro_input_descriptor*>(data);
         while (d && d->description) {
+            static const bool kLogD = qEnvironmentVariableIsSet("FBNRX_INPUT_LOG");
+            if (kLogD && d->port == 0)
+                qDebug("[INPUT] desc dev=%u idx=%u id=%u \"%s\"", d->device, d->index, d->id, d->description);
+            if (d->port == 0 && d->description && std::strncmp(d->description, "Gun X", 5) == 0)
+                gState.gunGame = true;   // 건 슈팅 게임
             if (d->port == 0 && d->device == RETRO_DEVICE_JOYPAD && d->id < 16)
                 gState.inputDesc.insert(int(d->id),
                                         QString::fromUtf8(d->description).trimmed());
             ++d;
         }
+        // 건 게임이면 다음 프레임 직전에 1P 포트를 라이트건 장치로 바꾼다 (환경 콜백 안에서 바꾸지 않는다)
+        if (gState.gunGame && gSettings.lightgunEnabled && g_core) g_core->m_gunPending = true;
         qDebug() << "[core] 입력 설명" << gState.inputDesc.size() << "개 수신";
         return true;
     }
@@ -343,6 +369,19 @@ bool LibretroCore::environmentCb(unsigned cmd, void* data) {
         }
         return true;
     }
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: {
+        // 진단: FBNRX_INPUT_LOG=1 이면 코어가 포트마다 지원하는 장치 종류를 로그로 남긴다
+        static const bool kLog = qEnvironmentVariableIsSet("FBNRX_INPUT_LOG");
+        if (kLog && data) {
+            struct Desc { const char* desc; unsigned id; };
+            struct Info { const Desc* types; unsigned num; };
+            const Info* ports = static_cast<const Info*>(data);
+            for (int p = 0; ports[p].types; ++p)
+                for (unsigned i = 0; i < ports[p].num; ++i)
+                    qDebug("[INPUT] port%d type: \"%s\" id=%u", p, ports[p].types[i].desc, ports[p].types[i].id);
+        }
+        return false;
+    }
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
         return false;  // 비트마스크 미지원 — false 반환으로 id-based 쿼리 유지
 
@@ -387,6 +426,22 @@ void LibretroCore::videoRefreshCb(const void* data, unsigned w, unsigned h, size
     gState.videoWidth  = w;
     gState.videoHeight = h;
     gState.videoPitch  = pitch;
+    // 플래시 감소: 에뮬이 낸 모든 프레임을 검사한다 (롤백 재시뮬레이션 프레임은 화면에 안 나가므로 제외)
+    if (!gState.netplayResim)
+        gState.flashGain = gState.flashGuard.process(
+            reinterpret_cast<const uint8_t*>(data), int(w), int(h), pitch,
+            gState.pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888);
+    {   // 진단: FBNRX_FLASH_LOG=1 이면 플래시로 판정된 프레임을 로그로 남긴다
+        static const bool kLog = qEnvironmentVariableIsSet("FBNRX_FLASH_LOG");
+        if (kLog && gState.flashGain < 0.999f)
+            qDebug("[FLASH] frame=%d gain=%.2f", gState.frameCount, double(gState.flashGain));
+        static const bool kAll = qEnvironmentVariable("FBNRX_FLASH_LOG") == QLatin1String("2");
+        if (kAll) {   // 모든 프레임의 수치 (임계값 점검용)
+            const auto& s = gState.flashGuard.last;
+            qDebug("[FSTAT] %d %.3f %.3f %.3f %.3f %.2f", gState.frameCount, double(s.mean), double(s.white),
+                   double(s.step), double(s.ref), double(gState.flashGain));
+        }
+    }
     gState.frameReady.store(true, std::memory_order_release);
 }
 
@@ -412,7 +467,34 @@ void LibretroCore::inputPollCb() {
 }
 
 int16_t LibretroCore::inputStateCb(unsigned port, unsigned device,
-                                    unsigned /*index*/, unsigned id) {
+                                    unsigned index, unsigned id) {
+    {   // 진단: 조이패드 말고 코어가 실제로 물어보는 입력 (FBNRX_INPUT_LOG=1)
+        static const bool kLog = qEnvironmentVariableIsSet("FBNRX_INPUT_LOG");
+        if (kLog) {
+            static QSet<quint64> seen;
+            const quint64 k = (quint64(port) << 48) | (quint64(device) << 32) | (quint64(index) << 16) | id;
+            if (!seen.contains(k)) { seen.insert(k); qDebug("[INPUT] 요청 port=%u device=%u index=%u id=%u", port, device, index, id); }
+        }
+    }
+    // ── 라이트건 / 포인터: 마우스·터치가 만든 조준 위치와 방아쇠 ──────────
+    if (gState.gunMode && port == 0) {
+        const unsigned dev = device & 0xFF;
+        if (dev == RETRO_DEVICE_LIGHTGUN) {
+            switch (id) {
+            case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X:     return int16_t(gState.gunX);
+            case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y:     return int16_t(gState.gunY);
+            case RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN: return gState.gunOff ? 1 : 0;
+            case RETRO_DEVICE_ID_LIGHTGUN_TRIGGER:
+                return (gState.gunTrig || gState.gunTrigHold > 0 || gState.keys[RETRO_DEVICE_ID_JOYPAD_B]) ? 1 : 0;
+            case RETRO_DEVICE_ID_LIGHTGUN_AUX_A:
+            case RETRO_DEVICE_ID_LIGHTGUN_RELOAD:
+                return (gState.gunAux || gState.gunAuxHold > 0 || gState.keys[RETRO_DEVICE_ID_JOYPAD_A]) ? 1 : 0;
+            case RETRO_DEVICE_ID_LIGHTGUN_START:        return gState.keys[RETRO_DEVICE_ID_JOYPAD_START];
+            case RETRO_DEVICE_ID_LIGHTGUN_SELECT:       return gState.keys[RETRO_DEVICE_ID_JOYPAD_SELECT];
+            default: return 0;
+            }
+        }
+    }
     if (device != RETRO_DEVICE_JOYPAD || id >= 16) return 0;
 
     // 1P↔2P 스왑 모드: port 0↔1 교환 (싱글 플레이 연습용)

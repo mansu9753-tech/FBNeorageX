@@ -40,7 +40,8 @@ public:
     // 플래시 감소 (눈 보호): 화면이 갑자기 밝아지는 순간(카운터/총구 화염)을
     //   감지해 그 프레임을 어둡게 처리 → 눈부심·눈 피로 감소.
     //   on=활성, strength 0.0~1.0 (클수록 더 어둡게)
-    void setFlashGuard(bool on, float strength);
+    void setFlashGuard(bool on);
+    QRectF gameRect() const override { return m_destRect; }
 
     // 회전 모드 (tate): 0=없음, 1=90°CCW, 2=180°, 3=90°CW
     // -1 = 자동(gState.videoRotation 사용)
@@ -94,27 +95,6 @@ private:
     // ── 녹화 오버레이 ─────────────────────────────────────
     bool    m_recording = false;
     QString m_score;
-
-    // ── 플래시 감소 (눈 보호) ─────────────────────────────
-    //   "화면 전체가 하얗게 번쩍이는 프레임"만 잡아서 통째로 어둡게 한다.
-    //   근거: 전체 번쩍임 프레임에는 배경/스프라이트가 그려지지 않고 화면이
-    //   거의 균일한 흰 채움이다 → 프레임 전체를 균일하게 어둡게 해도 안전하며,
-    //   색반전과 달리 캐릭터 색이 뒤틀리지 않는다.
-    //   완화 방식은 Xbox XAG 118 / WCAG 2.3.1 권고인 "밝은 부분과 어두운 부분의
-    //   대비를 줄인다"(= 휘도 감쇠)를 따른다. (반전은 표준에 없는 방식이었음)
-    // 완화 방식은 FlashGuard(arXiv:2507.19692) 의 temporal averaging 을 휘도에
-    // 적용한 것: 흰 프레임을 "최근 정상 프레임들의 평균 밝기"로 끌어내린다.
-    //   ★ 고정 배율로 검게 만드는 hard replacement 는 쓰지 않는다. 그러면 빠른
-    //     스트로브에서 흰→정상 진동이 검정→정상 진동으로 바뀔 뿐이라 여전히
-    //     번쩍이고 어색하다. 베이스라인에 맞추면 진동 자체가 사라진다.
-    //   ★ 램프(서서히 복귀)도 쓰지 않는다. 플래시 프레임에만 정확히 적용해야
-    //     "뒤늦게 어두워지는" 잔상이 생기지 않는다.
-    bool    m_flashGuard    = false;   // 활성 여부
-    float   m_flashStrength = 0.9f;    // 보정 강도 0~1 (1=베이스라인에 완전히 맞춤)
-    int     m_flashFrames   = 0;       // 연속 흰 화면 프레임 수 (지속 밝은 씬 판별용)
-    float   m_baseLuma      = -1.0f;   // 최근 '정상' 프레임 평균 휘도 EMA (-1=미확립)
-    float   m_flashDim      = 1.0f;    // 이번 프레임 밝기 배율 (1=손대지 않음)
-    void    computeFlashGuard();       // 플래시 감지 → m_flashDim 갱신
 
     // ── 내부 ────────────────────────────────────────────
     void uploadFrame();

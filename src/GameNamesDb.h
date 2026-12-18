@@ -10,6 +10,7 @@
 #include <QXmlStreamReader>
 #include <QCoreApplication>
 #include <QTextStream>      // names.txt 파싱
+#include "AppSettings.h"     // baseDir() — Flatpak 에서는 사용자 폴더(~/FBNeoRageX)
 
 inline const QHash<QString, QString>& gameNamesDb() {
     static const QHash<QString, QString> db = {
@@ -219,6 +220,7 @@ inline const QHash<QString, QString>& gamelistXmlDb() {
         const QString appDir = QCoreApplication::applicationDirPath();
         // QDir::absolutePath()로 .. 를 실제 경로로 정규화 (Linux/Steam Deck 필수)
         QStringList candidates = {
+            AppSettings::baseDir() + "/gamelist.xml",   // 사용자 폴더 (Flatpak: ~/FBNeoRageX)
             appDir + "/gamelist.xml",
             QDir(appDir + "/..").absolutePath() + "/gamelist.xml"
         };
@@ -280,7 +282,7 @@ inline const QHash<QString, QString>& gamelistXmlDb() {
 //      ; 또는 # 로 시작하면 주석
 //  · 구분자는 '=' 또는 탭. 앞뒤 공백은 무시.
 //  · gamelist.xml 보다 우선한다 → xml 을 건드리지 않고 원하는 것만 덮어쓸 수 있다.
-//  탐색: exe 폴더/names.txt → exe 폴더/../names.txt (스팀덱 bin/ 구조 대응)
+//  탐색: 사용자 폴더(baseDir) → exe 폴더 → exe 폴더/.. (스팀덱 bin/ 구조 대응)
 // ════════════════════════════════════════════════════════════
 inline const QHash<QString, QString>& userNamesDb() {
     static QHash<QString, QString> db;
@@ -290,6 +292,7 @@ inline const QHash<QString, QString>& userNamesDb() {
 
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
+        AppSettings::baseDir() + "/names.txt",       // 사용자 폴더 (Flatpak: ~/FBNeoRageX)
         appDir + "/names.txt",
         QDir(appDir + "/..").absolutePath() + "/names.txt"
     };

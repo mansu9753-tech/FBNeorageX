@@ -739,6 +739,9 @@ MainWindow::MainWindow(QWidget* parent)
         + "fbneo_libretro.dll";
 #else
         + "fbneo_libretro.so";
+    // 예전 안내문이 bin/ 안에 두라고 했으므로 그쪽도 함께 찾는다
+    if (!QFile::exists(coreLib) && QFile::exists(base + "/bin/fbneo_libretro.so"))
+        coreLib = base + "/bin/fbneo_libretro.so";
 #endif
     if (QFile::exists(coreLib)) {
         if (m_core->load(coreLib)) log("✔ 코어 로드 완료");
@@ -2203,8 +2206,7 @@ void MainWindow::startEmu() {
         m_canvas->setScaleMode(gSettings.videoScaleMode);
         m_canvas->setSmooth(gSettings.videoSmooth);
         m_canvas->setCrtMode(gSettings.videoCrtMode, gSettings.videoCrtIntensity);
-        m_canvas->setFlashGuard(gSettings.videoFlashGuard,
-                                gSettings.videoFlashStrength / 100.0f);
+        m_canvas->setFlashGuard(gSettings.videoFlashGuard);
         if (!gSettings.videoShaderPath.isEmpty())
             m_canvas->setShaderPath(gSettings.videoShaderPath);
     }
@@ -2942,15 +2944,6 @@ void MainWindow::onEmuTimer() {
             gState.keys[12] = 0;
         }
 
-        // ── START 홀드 캡 제거 ───────────────────────────────────────────
-        // NeoGeo 서비스 메뉴는 MVS BIOS 내부 로직으로 START 홀드를 감지함.
-        // 프론트엔드 키 캡으로는 "보스선택 커맨드(30초 START 홀드)"와
-        // "서비스 메뉴 진입(START 홀드)"을 구분할 수 없어 근본 해결 불가.
-        // → NeoGeo 게임은 Machine Settings에서 Mode를 MVS→AES로 변경하면
-        //   가정용 BIOS 사용으로 오퍼레이터 테스트 메뉴 자체가 사라짐.
-        // → CPS 등 다른 시스템은 위의 L2(index 12) 차단으로 처리됨.
-        m_startHoldFrames = 0;  // 사용 안 함 (변수 유지, 향후 확장용)
-
         {   // 진단: 앱 단독 결정성 시험 (FBNRX_NP_TEST=solo) — 정해진 프레임에 코인을 넣고 상태를 파일로 남긴다
             static const bool kSolo = qEnvironmentVariable("FBNRX_NP_TEST") == QLatin1String("solo");
             if (kSolo) {
@@ -2972,6 +2965,31 @@ void MainWindow::onEmuTimer() {
                 }
             }
         }
+        {   // 진단: FBNRX_PRESS_START=1 이면 주기적으로 START 를 눌러 준다 (건 게임 시험용)
+            static const bool kStart = qEnvironmentVariableIsSet("FBNRX_PRESS_START");
+            if (kStart) {   // 코인 → 잠시 뒤 START 를 반복
+                const int ph = gState.frameCount % 150;
+                if (ph < 4 || (ph >= 20 && ph < 24)) gState.keys[2] = 1;
+                if (ph >= 80 && ph < 86) gState.keys[3] = 1;
+            }
+        }
+        {   // 진단: FBNRX_MASH=1 이면 코인/START 후 버튼을 연타해 대전 격투에서 타격이 나게 한다
+            static const bool kMash = qEnvironmentVariableIsSet("FBNRX_MASH");
+            if (kMash) {
+                const int f = gState.frameCount;
+                const int ph = f % 400;
+                if (ph < 4 || (ph >= 20 && ph < 24)) gState.keys[2] = 1;
+                if (ph >= 60 && ph < 66) gState.keys[3] = 1;
+                if (f > 1300) {
+                    gState.keys[0] = (f / 3) % 2;  gState.keys[8] = (f / 5) % 3 == 0;
+                    gState.keys[1] = (f / 7) % 3 == 0;  gState.keys[9] = (f / 4) % 4 == 0;
+                    gState.keys[7] = (f / 40) % 2;      // 다가간다
+                    gState.keys[4] = (f / 90) % 5 == 0; // 가끔 점프
+                }
+            }
+        }
+        if (gState.gunTrigHold > 0) --gState.gunTrigHold;
+        if (gState.gunAuxHold  > 0) --gState.gunAuxHold;
         int runs = gState.fastForward ? 3 : 1;
         for (int i = 0; i < runs; ++i) { m_core->run(); if (kTestWinCounter) wcAfterRun(); }
         gState.frameCount++;
@@ -3470,6 +3488,10 @@ QHash<int,int> MainWindow::resolvePadMap(const QString& device,
     //   어느 것이 적용 중인지는 컨트롤 화면의 "적용 중" 줄에 나온다.
     PadMap m = ::resolvePadMap(gSettings.padMaps, device, rom, platScopeKey(rom), lay,
                                layoutDefaultMap(), &src);
+    // 예전 기본값은 Back(SELECT)을 14(L3)에 걸었다. 코인(2)이 비어 있고 Back 이 14 이면
+    // 그건 사용자가 고른 게 아니라 옛 기본값이므로 코인(2)으로 옮긴다.
+    if (m.value(PAD_BACK, -1) == 14 && !m.values().contains(2))
+        m[PAD_BACK] = 2;
     if (sourceOut) *sourceOut = padMapSourceLabel(src, isEn());
     return m;
 }
@@ -3815,8 +3837,7 @@ void MainWindow::applyLiveSettings() {
         m_canvas->setScaleMode(gSettings.videoScaleMode);
         m_canvas->setSmooth(gSettings.videoSmooth);
         m_canvas->setCrtMode(gSettings.videoCrtMode, gSettings.videoCrtIntensity);
-        m_canvas->setFlashGuard(gSettings.videoFlashGuard,
-                                gSettings.videoFlashStrength / 100.0f);
+        m_canvas->setFlashGuard(gSettings.videoFlashGuard);
     }
     if (m_audio) m_audio->setVolume(gSettings.audioVolume / 100.0);
 }
@@ -4004,7 +4025,8 @@ void MainWindow::hideCursor() {
     // 게임 화면 중이고 아직 숨기지 않았을 때만
     if (!m_stack || m_stack->currentIndex() != 1) return;
     if (!m_cursorHidden) {
-        setCursor(m_blankCursor);   // widget-level: Wayland 동기 통신 없음
+        // 건 게임은 조준점이 보여야 한다 → 숨기지 않고 십자 커서
+        setCursor(gState.gunMode ? QCursor(Qt::CrossCursor) : m_blankCursor);   // widget-level: Wayland 동기 통신 없음
         m_cursorHidden = true;
     }
 }
@@ -4037,6 +4059,44 @@ bool MainWindow::eventFilter(QObject* obj, QEvent* ev) {
             && me->timestamp() != m_lastClickTs) {
             m_lastClickTs = me->timestamp();
             playClickSound();
+        }
+    }
+
+    // ── 라이트건: 건 게임에서는 마우스/터치가 조준 위치와 방아쇠가 된다 ─────────
+    //   좌클릭(탭) = 발사, 우클릭 = 재장전(화면 밖을 쏜 것으로 처리). 위치는 게임 그림 기준이라
+    //   베젤·레터박스·스케일 모드와 상관없이 누른 곳을 정확히 조준한다.
+    if (gState.gunMode && gState.gameLoaded && !gState.isPaused
+        && m_stack && m_stack->currentIndex() == 1 && m_canvasW) {
+        const QEvent::Type et = ev->type();
+        if (et == QEvent::MouseMove || et == QEvent::MouseButtonPress
+            || et == QEvent::MouseButtonRelease || et == QEvent::MouseButtonDblClick) {
+            auto* me = static_cast<QMouseEvent*>(ev);
+            const QPointF p = m_canvasW->mapFromGlobal(me->globalPosition().toPoint());
+            QRectF r = m_canvas ? m_canvas->gameRect() : QRectF();
+            if (!r.isValid()) r = QRectF(m_canvasW->rect());
+            const double nx = (p.x() - r.left()) / r.width()  * 2.0 - 1.0;
+            const double ny = (p.y() - r.top())  / r.height() * 2.0 - 1.0;
+            const bool off = nx < -1.0 || nx > 1.0 || ny < -1.0 || ny > 1.0;
+            gState.gunX = int(std::clamp(nx, -1.0, 1.0) * 32767.0);
+            gState.gunY = int(std::clamp(ny, -1.0, 1.0) * 32767.0);
+            if (et == QEvent::MouseButtonPress) {   // 진단: FBNRX_INPUT_LOG=1 이면 조준 계산 결과를 남긴다
+                static const bool kLog = qEnvironmentVariableIsSet("FBNRX_INPUT_LOG");
+                if (kLog) qDebug("[GUN] 클릭 위젯=(%.0f,%.0f) 그림영역=(%.0f,%.0f %.0fx%.0f) → x=%d y=%d 화면밖=%d",
+                                 p.x(), p.y(), r.x(), r.y(), r.width(), r.height(), gState.gunX, gState.gunY, off ? 1 : 0);
+            }
+            const Qt::MouseButtons b = me->buttons();
+            const bool left = b & Qt::LeftButton, right = b & Qt::RightButton;
+            // 우클릭은 "화면 밖 발사" = 재장전. 그 밖에는 화면 밖을 가리켜도 쏘지 않는다.
+            gState.gunOff  = off || right;
+            gState.gunTrig = left || right;
+            gState.gunAux  = right;
+            if (et == QEvent::MouseButtonPress || et == QEvent::MouseButtonDblClick) {
+                gState.gunTrigHold = 4;    // 아주 짧은 탭도 몇 프레임 동안은 눌린 것으로 본다
+                if (right) gState.gunAuxHold = 4;
+            }
+            if (et != QEvent::MouseMove) return true;   // 클릭은 UI 로 보내지 않는다
+        } else if (et == QEvent::Wheel) {
+            return true;
         }
     }
 
@@ -4547,6 +4607,19 @@ void MainWindow::saveControlsForPlatform() {
         gSettings.wmScoped[pk] = m_gamepad->getWinMMMapping();
     }
     gSettings.turboScoped[pk] = turboToString();
+
+    // 이 게임에 따로 자동 저장된 값이 남아 있으면 우선순위가 게임별 > 기종별이라 방금 저장한
+    // 기종 값이 이 게임에서는 적용되지 않고, 다른 게임과 어긋난 것처럼 보인다.
+    // 지금 값이 곧 기종 값이므로 이 게임의 개별 값은 정리해 기종 값을 따르게 한다.
+    {
+        const QString gk = gameScopeKey(rom);
+        gSettings.kbScoped.remove(gk);
+        gSettings.wmScoped.remove(gk);
+        gSettings.turboScoped.remove(gk);
+        const QString prefix = gk + QLatin1Char('|');
+        for (auto it = gSettings.padMaps.begin(); it != gSettings.padMaps.end(); )
+            it = it.key().startsWith(prefix) ? gSettings.padMaps.erase(it) : ++it;
+    }
     gSettings.save();
     log(isEn() ? QString("🎮 Controls saved for all %1 games").arg(platformSaveLabel())
                : QString("🎮 컨트롤을 %1 기종 전체에 저장했습니다").arg(platformSaveLabel()));

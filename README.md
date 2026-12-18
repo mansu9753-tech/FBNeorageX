@@ -10,6 +10,18 @@
 
 ## 📋 Update History / 업데이트 내역
 
+### v2.5.0 (2026-12)
+
+Full notes / 전체 내용: [RELEASE_NOTES_v2.5.0.md](RELEASE_NOTES_v2.5.0.md)
+
+| | English | 한국어 |
+|---|---|---|
+| 📦 NEW | **Steam Deck Flatpak** (`FBNeoRageX.flatpak`): double-click to install, no terminal. The tar.gz package was fixed too (missing libraries made it crash on launch). | **스팀덱 Flatpak 설치 파일**(`FBNeoRageX.flatpak`): 더블클릭으로 설치, 터미널 불필요. tar.gz 패키지도 수정(라이브러리 누락으로 실행 시 종료되던 문제). |
+| 🔫 NEW | **Light gun**: in gun games (e.g. House of the Dead) touch / mouse aims and shoots, right click reloads. CONTROLS → LIGHTGUN. | **라이트건**: 건 게임(하우스 오브 더 데드 등)에서 터치/마우스로 조준·발사, 우클릭 재장전. CONTROLS → LIGHTGUN. |
+| 👁 FIX | **Flash guard rebuilt**: dims only whole-screen flashes (fighting-game hit flashes, shotgun flashes), on every emulated frame, with any shader. ON/OFF only. | **플래시 감소 재작성**: 대전 강타·샷건처럼 화면 전체가 번쩍이는 프레임만 어둡게. 에뮬 프레임마다 검사, 어떤 셰이더에서도 동작. ON/OFF 만 있음. |
+| 🎮 FIX | Key mapping: "save for this platform" now persists; gamepad SELECT is pre-assigned (coin). Steam Deck: A button could stay "pressed" after launching a game. | 키 매핑: "이 기종 전체에 저장"이 유지되도록 수정, 게임패드 SELECT(코인) 기본 배정. 스팀덱: 게임 실행 뒤 A 버튼이 눌린 채 남던 문제 수정. |
+| 🔤 FIX | `names.txt` is read under Flatpak (`~/FBNeoRageX`). Many avatar items added (all level 1 for now). | Flatpak 에서도 `names.txt` 를 읽음(`~/FBNeoRageX`). 아바타 아이템 다수 추가(현재 전부 레벨 1). |
+
 ### v2.4.0 (2026-10)
 
 Full notes / 전체 내용: [RELEASE_NOTES_v2.4.0.md](RELEASE_NOTES_v2.4.0.md)

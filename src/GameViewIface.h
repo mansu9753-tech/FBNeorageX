@@ -30,9 +30,11 @@ public:
     virtual void setBezelImage(const QImage& img) = 0;            // 빈 이미지면 해제
     virtual void setRecording(bool on) = 0;
     virtual void setScoreboard(const QString& text) = 0;           // 위쪽 가운데 작은 표시줄 (빈 문자열 = 숨김)
-    virtual void setFlashGuard(bool on, float strength) = 0;
+    virtual void setFlashGuard(bool on) = 0;
     virtual void setRotation(int rot) = 0;                        // -1 = 코어 값, 0~3
     virtual int  rotation() const = 0;
+    // 게임 그림이 실제로 그려지는 사각형 (위젯 좌표). 라이트건 조준 위치 계산용. 모르면 빈 사각형.
+    virtual QRectF gameRect() const { return QRectF(); }
 
     virtual QVector<SlangParamDecl> shaderParameters() const = 0;
     virtual float shaderParameter(const QString& name) const = 0;

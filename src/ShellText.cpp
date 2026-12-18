@@ -27,7 +27,7 @@ const QHash<QString, QString>& dict() {
 
         // VIDEO
         {"SCALE MODE", "화면 비율"}, {"SMOOTH FILTER", "부드럽게"}, {"CRT SCANLINE", "CRT 스캔라인"},
-        {"CRT LEVEL", "CRT 강도"}, {"FLASH GUARD", "플래시 감소"}, {"FLASH LEVEL", "플래시 강도"},
+        {"CRT LEVEL", "CRT 강도"}, {"FLASH GUARD", "플래시 감소"},
         {"BEZEL", "베젤"}, {"VSYNC", "수직 동기"}, {"RENDERER", "렌더러"}, {"FULLSCREEN", "전체화면"}, {"FRAMESKIP", "프레임스킵"},
         {"SHADER", "셰이더"}, {"SHADER PARAMS", "셰이더 설정"},
         {"FULL", "전체"}, {"NONE", "없음"},
@@ -50,7 +50,7 @@ const QHash<QString, QString>& dict() {
         {"RESET DEFAULTS", "기본값으로 초기화"}, {"PRESS AGAIN TO CONFIRM", "한 번 더 누르면 실행"},
         // CONTROLS
         {"DEVICE", "장치"}, {"KEYBOARD", "키보드"}, {"GAMEPAD", "게임패드"}, {"ARCADE STICK", "아케이드 스틱"},
-        {"TARGET PAD", "대상 패드"}, {"GAMEPAD MODE", "게임패드 모드"},
+        {"TARGET PAD", "대상 패드"}, {"GAMEPAD MODE", "게임패드 모드"}, {"LIGHTGUN (MOUSE/TOUCH)", "라이트건 (마우스/터치)"},
         {"RESET KEYBOARD", "키보드 초기화"}, {"RESET GAMEPAD", "게임패드 초기화"},
         {"RESET ARCADE STICK", "아케이드 스틱 초기화"},
         {"UP", "위"}, {"DOWN", "아래"}, {"LEFT", "왼쪽"}, {"RIGHT", "오른쪽"}, {"START", "시작"},

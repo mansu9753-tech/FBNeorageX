@@ -84,7 +84,13 @@ collect_deps() {
             libffi*|libz.so*) continue ;;
             ld-linux*) continue ;;
         esac
-        cp -Pn "$lib" "$dest_lib/" 2>/dev/null || true
+        # 심볼릭 링크 "자체"만 복사하면 가리키는 실제 파일이 번들에 없어 스팀덱에서
+        # "libXXX.so.N: cannot open shared object file" 로 실행이 안 된다.
+        # → 링크를 따라가 실제 파일을 로더가 요구하는 이름(libXXX.so.N)으로 복사한다.
+        if [ -L "$dest_lib/$name" ] && [ ! -e "$dest_lib/$name" ]; then
+            rm -f "$dest_lib/$name"      # 앞 단계에서 들어온 끊어진 링크는 교체
+        fi
+        [ -e "$dest_lib/$name" ] || cp -L "$lib" "$dest_lib/$name" 2>/dev/null || true
     done < <(ldd "$binary" 2>/dev/null)
 }
 
@@ -275,7 +281,7 @@ download_tool "linuxdeploy-plugin-qt" \
 #    bin/
 #      FBNeoRageX      ← 바이너리
 #      assets/
-#      fbneo_libretro.so
+#    fbneo_libretro.so ← 코어 (사용자가 넣음, FBNeoRageX.sh 옆)
 #    lib/              ← Qt + 의존 .so
 #    plugins/          ← Qt 플러그인
 # ════════════════════════════════════════════════════════════════════
@@ -307,10 +313,10 @@ fi
 
 # ── libretro 코어 ────────────────────────────────────────────────
 if [ -f "$SCRIPT_DIR/fbneo_libretro.so" ]; then
-    cp "$SCRIPT_DIR/fbneo_libretro.so" "$BUNDLE_ROOT/bin/"
+    cp "$SCRIPT_DIR/fbneo_libretro.so" "$BUNDLE_ROOT/"
     info "fbneo_libretro.so 포함"
 else
-    warn "fbneo_libretro.so 없음 — 나중에 ~/FBNeoRageX/bin/ 에 복사 필요"
+    warn "fbneo_libretro.so 없음 — 나중에 ~/FBNeoRageX/ 에 복사 필요"
 fi
 
 # ── 컨트롤러 설정 가이드 ─────────────────────────────────────────
@@ -412,7 +418,7 @@ else
     for lib in "${QT_LIBS[@]}"; do
         for f in "${QT6_PREFIX}/lib/${lib}"*.so* \
                  /usr/lib/x86_64-linux-gnu/"${lib}"*.so*; do
-            [ -f "$f" ] && cp -Pn "$f" "$BUNDLE_ROOT/lib/" 2>/dev/null || true
+            [ -f "$f" ] && cp -Ln "$f" "$BUNDLE_ROOT/lib/" 2>/dev/null || true
         done
     done
 fi
@@ -467,6 +473,62 @@ for risky in libva libva-drm libva-x11 libva-glx libvdpau; do
 done
 info "GPU 드라이버 결합 라이브러리 제외 완료 (libva/libvdpau → 시스템 것 사용)"
 
+# ── lib/ 의 심볼릭 링크를 실제 파일로 치환 ─────────────────────────
+# 윈도우·exFAT·네트워크 공유를 거쳐 복사하면 심볼릭 링크가 사라지거나 빈 파일이
+# 되어 "libavformat.so.60: cannot open shared object file" 로 실행이 안 된다.
+# 링크가 없으면 어떤 방식으로 복사해도 깨지지 않는다.
+#   · 로더가 요구하는 이름(libX.so.N)에 실제 파일을 두고, 나머지 링크는 지운다.
+flatten_links() {
+    local dir="$1" l t tmp
+    local -a dups=()
+    # 개발용 libX.so 링크는 필요 없으니 제거 (실제 파일이 아닌 링크만)
+    for l in "$dir"/*.so; do [ -L "$l" ] && rm -f "$l"; done
+    for l in "$dir"/*; do
+        [ -L "$l" ] || continue
+        t=$(readlink -f "$l")
+        # 링크 대상이 어디에 있든(번들 안이든 시스템 폴더든) "복사"만 한다 — 원본은 건드리지 않음
+        if [ -f "$t" ]; then
+            tmp="$l.flat.tmp"
+            if cp -f "$t" "$tmp"; then
+                rm -f "$l"; mv -f "$tmp" "$l"
+                case "$t" in "$dir"/*) dups+=("$t");; esac
+            else
+                rm -f "$tmp"; warn "링크 치환 실패(그대로 둠): $l"
+            fi
+        else
+            warn "끊어진 링크 제거: $l"; rm -f "$l"
+        fi
+    done
+    # 번들 안에 있던 버전 표기 원본(libX.so.N.M.P)은 이제 중복이므로 제거
+    for t in "${dups[@]}"; do [ -f "$t" ] && [ ! -L "$t" ] && rm -f "$t"; done
+    return 0
+}
+flatten_links "$BUNDLE_ROOT/lib"
+# 링크를 실제 파일로 바꾸면서 같은 내용이 여러 이름(libX.so / libX.so.N / libX.so.N.M.P)으로
+# 중복된다. 로더가 쓰는 이름(libX.so.N)만 남기고, 내용이 완전히 같은 중복본만 지운다.
+dedupe_libs() {
+    local dir="$1" f base major stem
+    for f in "$dir"/*.so.*.*; do
+        [ -f "$f" ] || continue
+        base=$(basename "$f")
+        stem="${base%%.so.*}"                 # libQt6Core
+        major="${base#"$stem".so.}"; major="${major%%.*}"   # 6
+        [ -f "$dir/$stem.so.$major" ] && [ "$f" != "$dir/$stem.so.$major" ]             && cmp -s "$f" "$dir/$stem.so.$major" && rm -f "$f"
+    done
+    for f in "$dir"/*.so; do
+        [ -f "$f" ] || continue
+        base=$(basename "$f"); stem="${base%.so}"
+        for v in "$dir/$stem".so.*; do
+            [ -f "$v" ] && cmp -s "$f" "$v" && { rm -f "$f"; break; }
+        done
+    done
+    return 0
+}
+dedupe_libs "$BUNDLE_ROOT/lib"
+[ -f "$BUNDLE_ROOT/lib/libavformat.so.60" ] || die "lib 치환 후 libavformat.so.60 없음 — 패키지 중단"
+[ -f "$BUNDLE_ROOT/lib/libQt6Core.so.6" ] || die "lib 치환 후 libQt6Core.so.6 없음 — 패키지 중단"
+info "lib/ 심볼릭 링크 제거 완료 (복사 방식과 무관하게 실행되도록)"
+
 info "라이브러리 수집 완료: $(ls "$BUNDLE_ROOT/lib" | wc -l) 개"
 info "플러그인 수집 완료: $(find "$BUNDLE_ROOT/plugins" -name '*.so' | wc -l) 개"
 
@@ -492,6 +554,11 @@ echo "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}"
 echo "QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-}"
 echo "SteamGameId=${SteamGameId:-}"
 } >> "$LOG" 2>&1
+
+# 윈도우/exFAT/공유폴더로 복사하면 실행 권한이 사라진다 → 스스로 복구
+chmod +x "$HERE/bin/FBNeoRageX" "$HERE/FBNeoRageX.sh" 2>/dev/null || true
+# 로그가 무한정 커지지 않게
+[ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 1048576 ] && : > "$LOG"
 
 # 번들 라이브러리 우선 사용
 export LD_LIBRARY_PATH="$HERE/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
@@ -540,7 +607,7 @@ Type=Application
 Name=FBNeoRageX
 GenericName=Arcade Emulator
 Comment=FinalBurn Neo libretro frontend
-Exec=${HOME}/FBNeoRageX/FBNeoRageX.sh
+Exec=sh -c 'exec bash "\$(dirname "\$0")/FBNeoRageX.sh"' %k
 Icon=FBNeoRageX
 Terminal=false
 StartupNotify=false
@@ -591,7 +658,7 @@ echo "  2. Konsole 에서:"
 echo "       tar -xzf FBNeoRageX-linux-x86_64.tar.gz -C ~/"
 echo "       ~/FBNeoRageX/FBNeoRageX.sh"
 echo
-echo "  3. fbneo_libretro.so 를 ~/FBNeoRageX/bin/ 에 복사"
+echo "  3. fbneo_libretro.so 를 ~/FBNeoRageX/ (FBNeoRageX.sh 옆) 에 복사"
 echo
 echo "  ── Steam 게임 모드 등록 ─────────────────────────────────"
 echo "  Steam → 게임 추가 → 비-Steam 게임 → FBNeoRageX.sh 선택"

@@ -361,6 +361,7 @@ private:
     int  m_menuFrame = -1;
     int  m_openIdx = -1;
     int  m_hoverOpt = -1, m_hoverBtn = -1, m_hoverSub = -1, m_hoverFilter = -1;
+    int  m_pressBtn = -1;      // 마우스로 누르고 있는 하단 단추
     int  m_hoverSpin = 0;             // -1 / 0 / +1
     int  m_sel = -1;
     int  m_top = 0;                   // 목록 스크롤

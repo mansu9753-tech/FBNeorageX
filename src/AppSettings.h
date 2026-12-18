@@ -73,8 +73,8 @@ struct AppSettings {
     bool    videoCrtMode    = false;
     double  videoCrtIntensity = 0.4;
     int     videoFrameskip  = 0;        // 0=OFF, -1=AUTO, 1~5
+    bool    lightgunEnabled  = true;    // 건 게임에서 마우스/터치를 라이트건으로 쓴다
     bool    videoFlashGuard  = false;   // 플래시 감소 (눈 보호) on/off
-    int     videoFlashStrength = 100;   // 보정 강도 0~100
                                         // 100 = 번쩍임을 주변 밝기에 완전히 맞춤(완전 제거)
     // Linux(Steam Deck): GameScope가 VSync를 자체 처리 → swapInterval=0이 AFL과 충돌하지 않음
     // Windows: 컴포지터 없이 직접 출력 → VSync ON이 테어링 방지에 필요

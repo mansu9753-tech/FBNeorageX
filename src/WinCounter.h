@@ -27,8 +27,6 @@ public:
         int     max1 = 0, max2 = 0;     // 이번 판에서 나온 최고 점수
     };
 
-    static bool supported(const QString& romName);
-
     void setGame(const QString& romName);          // 게임을 켤 때: 승수 0, 지원 여부 판단
     bool active() const { return m_mode != Mode::None; }
     Mode mode() const { return m_mode; }

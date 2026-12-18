@@ -122,7 +122,6 @@ const Entry* find(const QString& rom) {
 
 }  // namespace
 
-bool WinCounter::supported(const QString& romName) { return find(romName) != nullptr || findScore(romName) != nullptr; }
 
 void WinCounter::setGame(const QString& romName) {
     const Entry* e = find(romName);

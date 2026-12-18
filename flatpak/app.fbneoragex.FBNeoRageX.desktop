@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FBNeoRageX
+GenericName=Arcade Emulator
+Comment=FinalBurn Neo libretro frontend
+Exec=FBNeoRageX
+Icon=app.fbneoragex.FBNeoRageX
+Terminal=false
+Categories=Game;Emulator;

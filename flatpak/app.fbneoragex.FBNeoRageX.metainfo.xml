@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.fbneoragex.FBNeoRageX</id>
+  <name>FBNeoRageX</name>
+  <summary>FinalBurn Neo libretro frontend / 아케이드 에뮬레이터 프론트엔드</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <launchable type="desktop-id">app.fbneoragex.FBNeoRageX.desktop</launchable>
+  <description>
+    <p>Arcade frontend for the FinalBurn Neo libretro core. Put ROMs and fbneo_libretro.so in ~/FBNeoRageX.</p>
+    <p>FinalBurn Neo 코어용 아케이드 프론트엔드. ROM 과 fbneo_libretro.so 를 ~/FBNeoRageX 에 넣으세요.</p>
+  </description>
+  <releases><release version="2.5.0" date="2026-12-19"/></releases>
+  <content_rating type="oars-1.1"/>
+</component>

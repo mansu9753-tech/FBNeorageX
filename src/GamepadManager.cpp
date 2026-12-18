@@ -348,7 +348,7 @@ QHash<int,int> GamepadManager::makeDefaultMapping(PadLayout layout) {
         // 3연타 매크로(12/13)는 어느 쪽이 펀치인지 실기 확인 전이라 기본 배정하지
         // 않는다. 컨트롤 표에 행은 있으니 원하는 버튼에 직접 지정하면 된다.
         m_xinputMapping[XI_START] = 3;
-        m_xinputMapping[XI_BACK]  = 14;
+        m_xinputMapping[XI_BACK]  = 2;    // SELECT / 코인 (컨트롤 화면의 "SELECT / 코인" 행과 같은 번호)
         // 방향은 D-패드만 기본으로 둔다.
         //   스틱까지 같이 넣으면 같은 동작에 두 입력이 걸려 매핑 표에 어느 쪽이
         //   뜰지 들쭉날쭉해진다(스틱/D-패드가 섞여 보이던 원인).
@@ -388,7 +388,7 @@ QHash<int,int> GamepadManager::makeDefaultMapping(PadLayout layout) {
     m_xinputMapping[XI_LB]         = 13;  // L → ABC 동시입력
     m_xinputMapping[XI_RB]         = 11;  // R → AB 동시입력
     m_xinputMapping[XI_START]      = 3;   // Start
-    m_xinputMapping[XI_BACK]       = 14;  // Select (코인)
+    m_xinputMapping[XI_BACK]       = 2;   // SELECT / 코인 (예전엔 14=L3 에 걸려 컨트롤 화면에 비어 보였다)
 #endif
     // 방향은 D-패드만 기본으로 (스틱은 필요하면 사용자가 직접 매핑)
     m_xinputMapping[XI_DPAD_UP]    = 4;   // UP
@@ -689,6 +689,38 @@ uint16_t GamepadManager::readWinMM() {
 // ════════════════════════════════════════════════════════════
 #else
 
+// 조이스틱 이벤트 하나를 이 패드의 원시 비트에 반영한다 (폴링과 clearState 의 드레인이 같이 쓴다)
+//   ★ clearState 가 이벤트를 "버리기만" 하면, 게임을 시작하는 A 버튼을 로딩 중에 놓았을 때
+//     그 뗌(release) 이벤트가 사라져 A 가 계속 눌린 것으로 남는다 (스팀덱 첫 실행 버그).
+static void applyJsEvent(uint32_t& raw, const js_event& ev) {
+    const short DEAD = 10000;  // ~30% 데드존 (스틱 드리프트 방지 강화)
+    // ★ INIT 표시가 붙은 이벤트도 "지금 실제 상태"이므로 반영한다.
+    //   커널 joydev 버퍼는 64개뿐이라, 게임 로딩처럼 메인 스레드가 오래 막히면 넘쳐서 이벤트를
+    //   잃는다. 이때 커널은 현재 상태 전체를 INIT 이벤트로 다시 보내 주는데, 예전에는 이걸
+    //   버려서 "뗌"을 영영 못 알아채고 A 버튼이 눌린 채로 남았다 (스팀덱 첫 실행 버그).
+    const unsigned char type = ev.type & ~JS_EVENT_INIT;
+    if (type == JS_EVENT_BUTTON) {
+        if (ev.number < 16) {
+            if (ev.value) raw |=  (1u << ev.number);
+            else          raw &= ~(1u << ev.number);
+        }
+    } else if (type == JS_EVENT_AXIS) {
+        const int   axis = ev.number;
+        const short val  = ev.value;
+        auto setDir = [&](uint32_t negBit, uint32_t posBit) {
+            raw &= ~(negBit | posBit);
+            if (val < -DEAD) raw |= negBit;
+            if (val >  DEAD) raw |= posBit;
+        };
+        if      (axis == 0) setDir(RAW_ST_LEFT, RAW_ST_RIGHT);  // 왼쪽 스틱 X
+        else if (axis == 1) setDir(RAW_ST_UP,   RAW_ST_DOWN);   // 왼쪽 스틱 Y
+        else if (axis == 6) setDir(RAW_DP_LEFT, RAW_DP_RIGHT);  // D-패드 X
+        else if (axis == 7) setDir(RAW_DP_UP,   RAW_DP_DOWN);   // D-패드 Y
+        else if (axis == 2) { if (val > 0) raw |= RAW_L2; else raw &= ~RAW_L2; }
+        else if (axis == 5) { if (val > 0) raw |= RAW_R2; else raw &= ~RAW_R2; }
+    }
+}
+
 // ★ 연결된 조이스틱을 "전부" 연다.
 //   예전에는 처음 열린 것 하나만 썼다. 그래서
 //     · 블루투스 패드가 먼저 잡히면 스팀덱 내장 컨트롤러가 막히고
@@ -746,7 +778,6 @@ uint16_t GamepadManager::readJoystick() {
     // ── 비트 구성 ─────────────────────────────────────────────
     // m_rawBits  : 버튼 + 트리거 + D-패드 + 스틱을 합친 원시 비트 (매핑의 key)
     // m_dpadBits : D-패드/스틱 방향만 추린 값 — 메뉴 네비게이션 전용
-    const short DEAD = 10000;  // ~30% 데드존 (스틱 드리프트 방지 강화)
 
     // 연결된 모든 패드의 이벤트를 읽어 하나의 원시 비트로 합친다
     //   → 내장 컨트롤러든 블루투스 패드든 아무 것으로나 조작 가능
@@ -756,34 +787,12 @@ uint16_t GamepadManager::readJoystick() {
 
     struct js_event ev;
     while (::read(fd, &ev, sizeof(ev)) == sizeof(ev)) {
-        if (ev.type & JS_EVENT_INIT) continue;
-
-        uint32_t& raw = m_padRaw[pad];        // 이 패드 전용 비트
-
-        if (ev.type == JS_EVENT_BUTTON) {
-            // 원시 비트만 갱신한다 (해석은 아래에서 매핑 테이블이 담당)
-            if (ev.number < 16) {
-                if (ev.value) raw |=  (1u << ev.number);
-                else          raw &= ~(1u << ev.number);
-            }
-
-        } else if (ev.type == JS_EVENT_AXIS) {
-            int   axis = ev.number;
-            short val  = ev.value;
-
-            // 축도 "원시 비트"로 바꿔 둔다 → 매핑 테이블로 리매핑 가능해진다
-            auto setDir = [&](uint32_t negBit, uint32_t posBit) {
-                raw &= ~(negBit | posBit);
-                if (val < -DEAD) raw |= negBit;
-                if (val >  DEAD) raw |= posBit;
-            };
-            if      (axis == 0) setDir(RAW_ST_LEFT, RAW_ST_RIGHT);  // 왼쪽 스틱 X
-            else if (axis == 1) setDir(RAW_ST_UP,   RAW_ST_DOWN);   // 왼쪽 스틱 Y
-            else if (axis == 6) setDir(RAW_DP_LEFT, RAW_DP_RIGHT);  // D-패드 X
-            else if (axis == 7) setDir(RAW_DP_UP,   RAW_DP_DOWN);   // D-패드 Y
-            else if (axis == 2) { if (val > 0) raw |= RAW_L2; else raw &= ~RAW_L2; }
-            else if (axis == 5) { if (val > 0) raw |= RAW_R2; else raw &= ~RAW_R2; }
+        if (ev.type & JS_EVENT_INIT) {   // 커널이 버퍼 넘침 뒤 현재 상태를 다시 알려 준 것 (launch.log 로 확인용)
+            static int s_logged = 0;
+            if (s_logged < 200 && ev.type != (JS_EVENT_INIT | JS_EVENT_AXIS))
+                { ++s_logged; qDebug("[pad] 상태 재동기 INIT type=0x%02x number=%u value=%d", ev.type, ev.number, ev.value); }
         }
+        applyJsEvent(m_padRaw[pad], ev);      // 이 패드 전용 비트
     }
 
     // 이 패드가 빠졌으면 그 fd 만 닫는다 (다른 패드는 계속 사용)
@@ -883,11 +892,12 @@ void GamepadManager::clearState() {
     m_rawBits    = 0;
     m_dpadBits   = 0;
     m_hotkeyPending = 0;
-    // 이전 게임 중 발생한 미처리 이벤트 드레인 (열린 패드 전부)
+    // 미처리 이벤트 소진 (열린 패드 전부) — 상태에는 반영한다
     for (int i = 0; i < kMaxPads; ++i) {
         if (m_jsFds[i] < 0) continue;
         struct js_event ev;
-        while (::read(m_jsFds[i], &ev, sizeof(ev)) == sizeof(ev)) {}
+        while (::read(m_jsFds[i], &ev, sizeof(ev)) == sizeof(ev))
+            applyJsEvent(m_padRaw[i], ev);   // 버리지 말고 반영 (뗌 이벤트를 잃으면 버튼이 눌린 채 남는다)
         // errno == EAGAIN/EWOULDBLOCK → 정상 (O_NONBLOCK)
     }
     // rawKeys 와 kbHeld 는 MainWindow 에서 직접 초기화

@@ -25,7 +25,7 @@ public:
     void setBezelImage(const QImage& img) override;
     void setRecording(bool on) override { m_recording = on; update(); }
     void setScoreboard(const QString& text) override { if (m_score != text) { m_score = text; update(); } }
-    void setFlashGuard(bool, float) override {}
+    void setFlashGuard(bool) override {}
     void setRotation(int rot) override { m_rotation = rot; update(); }
     int  rotation() const override { return m_rotation; }
     QVector<SlangParamDecl> shaderParameters() const override { return {}; }

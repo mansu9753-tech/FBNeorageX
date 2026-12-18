@@ -26,6 +26,19 @@ enum retro_pixel_format {
 #define RETRO_DEVICE_JOYPAD   1
 #define RETRO_DEVICE_MOUSE    2
 #define RETRO_DEVICE_KEYBOARD 3
+#define RETRO_DEVICE_LIGHTGUN 4
+#define RETRO_DEVICE_ANALOG   5
+#define RETRO_DEVICE_POINTER  6
+
+// 라이트건 (화면 좌표는 게임 화면 가장자리가 -0x7fff ~ +0x7fff)
+#define RETRO_DEVICE_ID_LIGHTGUN_TRIGGER       2
+#define RETRO_DEVICE_ID_LIGHTGUN_AUX_A         3
+#define RETRO_DEVICE_ID_LIGHTGUN_START         6
+#define RETRO_DEVICE_ID_LIGHTGUN_SELECT        7
+#define RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X      13
+#define RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y      14
+#define RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN  15
+#define RETRO_DEVICE_ID_LIGHTGUN_RELOAD        16
 
 // 조이패드 버튼 ID (retro_input_state_t id 파라미터)
 #define RETRO_DEVICE_ID_JOYPAD_B       0

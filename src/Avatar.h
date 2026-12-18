@@ -1,7 +1,7 @@
 #pragma once
 // Avatar.h — 멀티플레이 캐릭터(아바타)와 레벨
 //
-//  · 아바타는 칸(slot)마다 부품 하나를 골라 겹쳐 그린다: body(몸) → face(얼굴·머리) → top(상의) → hat(모자) 순서.
+//  · 아바타는 칸(slot)마다 부품 하나를 골라 겹쳐 그린다: body(몸) → bottom(하의) → top(상의) → face(얼굴) → hair(헤어) → hat(모자) 순서.
 //    catalog.json 항목에 "gender": "m"/"f" 를 적으면 그 성별의 몸을 골랐을 때만 나온다 (비우면 공용).
 //  · 부품 목록과 "몇 레벨부터 쓸 수 있는가" 는 assets/avatars/catalog.json 에 적는다 (다시 빌드할 필요 없음).
 //    이미지는 assets/avatars/<칸>/<부품>.png  (투명 배경, 256x320 권장, 모든 부품이 같은 기준 위치)
@@ -41,7 +41,7 @@ struct Item {
 };
 using Parts = QMap<QString, QString>;      // 칸 → 부품 id
 
-const QStringList& slotNames();                // {"body", "face", "top", "hat"}
+const QStringList& slotNames();                // {"body", "bottom", "top", "face", "hair", "hat"}
 QString slotLabel(const QString& slot, bool english);
 const QVector<Item>& catalog();            // 앱이 켜질 때 한 번 읽는다
 void    loadCatalog(const QString& appDir);

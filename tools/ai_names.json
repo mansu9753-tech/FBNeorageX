@@ -1,0 +1,122 @@
+{
+ "hair01": {
+  "ko": "검정 단발",
+  "en": "Short Black"
+ },
+ "hair02": {
+  "ko": "금발 스파이크",
+  "en": "Spiky Blond"
+ },
+ "hair03": {
+  "ko": "갈색 긴 생머리",
+  "en": "Long Brown"
+ },
+ "hair04": {
+  "ko": "빨강 단발 보브",
+  "en": "Red Bob"
+ },
+ "hair05": {
+  "ko": "분홍 양갈래",
+  "en": "Pink Twin Tails"
+ },
+ "hat01": {
+  "ko": "빨강 야구모자",
+  "en": "Red Cap"
+ },
+ "hat02": {
+  "ko": "파랑 비니",
+  "en": "Blue Beanie"
+ },
+ "hat03": {
+  "ko": "초록 버킷햇",
+  "en": "Green Bucket Hat"
+ },
+ "hat04": {
+  "ko": "밀짚모자",
+  "en": "Straw Hat"
+ },
+ "hat05": {
+  "ko": "황금 왕관",
+  "en": "Golden Crown"
+ },
+ "m_top01": {
+  "ko": "흰 티셔츠",
+  "en": "White Tee"
+ },
+ "m_top02": {
+  "ko": "파랑 후드",
+  "en": "Blue Hoodie"
+ },
+ "m_top03": {
+  "ko": "검정 라이더 재킷",
+  "en": "Black Rider Jacket"
+ },
+ "m_top04": {
+  "ko": "빨강 민소매",
+  "en": "Red Tank Top"
+ },
+ "m_top05": {
+  "ko": "흰 셔츠와 넥타이",
+  "en": "Shirt and Tie"
+ },
+ "f_top01": {
+  "ko": "흰 티셔츠",
+  "en": "White Tee"
+ },
+ "f_top02": {
+  "ko": "분홍 후드",
+  "en": "Pink Hoodie"
+ },
+ "f_top03": {
+  "ko": "검정 라이더 재킷",
+  "en": "Black Rider Jacket"
+ },
+ "f_top04": {
+  "ko": "노랑 크롭티",
+  "en": "Yellow Crop Top"
+ },
+ "f_top05": {
+  "ko": "흰 블라우스",
+  "en": "White Blouse"
+ },
+ "m_bottom01": {
+  "ko": "주황 반바지",
+  "en": "Orange Shorts"
+ },
+ "m_bottom02": {
+  "ko": "청바지",
+  "en": "Jeans"
+ },
+ "m_bottom03": {
+  "ko": "카키 카고 바지",
+  "en": "Khaki Cargo Pants"
+ },
+ "m_bottom04": {
+  "ko": "회색 트레이닝 바지",
+  "en": "Gray Joggers"
+ },
+ "m_bottom05": {
+  "ko": "남색 슬랙스",
+  "en": "Navy Slacks"
+ },
+ "f_bottom01": {
+  "ko": "초록 반바지",
+  "en": "Green Shorts"
+ },
+ "f_bottom02": {
+  "ko": "청바지",
+  "en": "Jeans"
+ },
+ "f_bottom03": {
+  "ko": "분홍 미니스커트",
+  "en": "Pink Mini Skirt"
+ },
+ "f_bottom04": {
+  "ko": "보라 롱스커트",
+  "en": "Purple Long Skirt"
+ },
+ "f_bottom05": {
+  "ko": "검정 레깅스",
+  "en": "Black Leggings"
+ }
+}

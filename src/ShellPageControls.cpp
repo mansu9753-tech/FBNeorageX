@@ -202,6 +202,15 @@ public:
                                });
         }
 
+        // ═══ 라이트건 ══════════════════════════════════════
+        out << Row::note(QString());
+        out << Row::heading(en() ? "[ LIGHT GUN ]" : "[ 라이트건 ]");
+        out << Row::flip(QStringLiteral("LIGHTGUN (MOUSE/TOUCH)"),
+                         gSettings.lightgunEnabled ? QStringLiteral("ON") : QStringLiteral("OFF"),
+                         [](int) { gSettings.lightgunEnabled = !gSettings.lightgunEnabled; gSettings.save(); });
+        out << Row::note(en() ? "GUN GAMES ONLY: TOUCH / MOUSE AIMS AND SHOOTS, RIGHT CLICK = RELOAD. APPLIES FROM THE NEXT GAME START"
+                              : "건 게임에서만: 터치/마우스로 조준·발사, 우클릭 = 재장전. 다음 게임 실행부터 적용");
+
         // ═══ 5. 고정 핫키 ══════════════════════════════════
         out << Row::note(QString());
         out << Row::heading(en() ? "[ HOTKEYS (FIXED) ]" : "[ 핫키 (고정) ]");
